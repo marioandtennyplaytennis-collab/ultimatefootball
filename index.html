@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>8-Bit Football Play Caller</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        /* 8-Bit Font */
+        body, button, .scoreboard, .situation {
+            font-family: 'Press Start 2P', cursive;
+        }
+
+        body {
+            background-color: #000000; /* Black background */
+        }
+        #app {
+            background-color: #313131; /* Dark Gray Console */
+            border: 4px solid #fff;
+        }
+        .scoreboard {
+            background-color: #008080; /* Teal/Cyan */
+            color: #ffffff;
+            box-shadow: 4px 4px 0 #000000;
+        }
+        .score {
+            text-shadow: 2px 2px #000000;
+        }
+        .field-representation {
+            /* Classic NES green field */
+            background-color: #006400;
+            border: 4px solid #fff;
+            position: relative;
+            overflow: hidden;
+        }
+        .yard-marker {
+            background-color: #ffffff;
+            opacity: 0.6;
+            width: 2px;
+        }
+        .ball-position {
+            position: absolute;
+            top: 50%;
+            width: 8px;
+            height: 8px;
+            background-color: #ff0000; /* Red "Ball" */
+            border: 1px solid #fff;
+            transform: translate(-50%, -50%);
+            z-index: 10;
+        }
+        .line-of-scrimmage {
+            position: absolute;
+            top: 0;
+            height: 100%;
+            width: 2px;
+            background-color: #ffff00; /* Yellow Line of Scrimmage */
+            z-index: 5;
+        }
+
+        /* 8-Bit Player Styles */
+        .player {
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            background-color: #ffffff;
+            border: 1px solid #000;
+            transform: translateY(-50%);
+            top: 50%;
+            z-index: 5;
+            transition: transform 0.1s;
+            animation: breathe 1s infinite alternate;
+        }
+        /* New Style for the main player (QB/Ball Carrier) */
+        .main-player {
+            background-color: #ffcc00; /* Bright Yellow */
+            width: 6px; /* Slightly larger */
+            height: 6px;
+            z-index: 20; /* Ensure visibility above the others */
+            border: 2px solid #000;
+        }
+        @keyframes breathe {
+            from { opacity: 0.8; }
+            to { opacity: 1; }
+        }
+
+        /* 8-Bit Button Style */
+        .play-button {
+            transition: none; /* Disable default transition */
+            box-shadow: 4px 4px 0 #000;
+            border: 2px solid #000;
+        }
+        .play-button:active {
+            box-shadow: 0 0 0 #000;
+            transform: translate(4px, 4px); /* Simulate button press */
+        }
+        
+        /* Message Area */
+        #game-message {
+            background-color: #ffffff;
+            color: #000000;
+            border: 2px dashed #ff0000;
+        }
+
+        /* Utility for 8-bit text */
+        .text-8bit {
+            font-size: 10px; /* Adjusted font size for readability */
+        }
+
+        /* Animation class for movement */
+        .animate-play {
+            transition: left 0.8s ease-out;
+        }
+    </style>
+</head>
+<body class="p-4 flex flex-col items-center min-h-screen">
+
+    <div id="app" class="w-full max-w-2xl text-8bit text-white rounded-xl shadow-2xl p-4 md:p-6 border-4">
+        <!-- Title and Scoreboard -->
+        <header class="text-center mb-4">
+            <h1 class="text-xl md:text-2xl font-black text-red-500 tracking-tighter">GRIDIRON GAMBIT</h1>
+            <p class="text-xs text-gray-300 mt-1">P L A Y C A L L E R</p>
+            <div class="scoreboard mt-4 flex justify-around items-center rounded-lg p-3 text-sm font-bold">
+                <span id="team-home">MAVERICKS</span>
+                <span id="score-home" class="score text-2xl text-yellow-300">0</span>
+                <span class="text-lg mx-2">-</span>
+                <span id="score-away" class="score text-2xl text-yellow-300">0</span>
+                <span id="team-away">AZTECS</span>
+            </div>
+        </header>
+
+        <!-- Field Representation -->
+        <div class="field-container mb-4">
+            <div id="field" class="field-representation w-full h-12 rounded-sm relative overflow-hidden">
+                <!-- Line of Scrimmage Marker -->
+                <div id="los-marker" class="line-of-scrimmage"></div>
+                <!-- 50 Yard Line Marker -->
+                <div class="yard-marker" style="left: 50%;"></div>
+                <!-- Animated Players (8 of them) -->
+                <div id="players-huddle">
+                    <!-- Players are positioned dynamically by JS relative to LoS -->
+                </div>
+                <!-- Ball Position -->
+                <div id="ball-marker" class="ball-position animate-play"></div>
+            </div>
+            <p id="field-position-text" class="text-center text-gray-300 mt-2 font-semibold text-xs"></p>
+        </div>
+
+        <!-- Current Situation -->
+        <div class="situation bg-gray-800 p-3 rounded-lg mb-4 border-t-2 border-red-500">
+            <h2 class="text-sm font-extrabold mb-1 text-red-400">DOWN & DISTANCE</h2>
+            <div class="flex justify-between font-bold text-lg">
+                <span id="current-down" class="text-yellow-400">1ST</span>
+                <span class="text-gray-400 mx-2"> & </span>
+                <span id="current-to-go" class="text-yellow-400">10</span>
+                <span class="text-xs text-gray-500 self-end">YD TO GO</span>
+            </div>
+        </div>
+
+        <!-- Game Log/Message Area -->
+        <div id="game-message" class="text-center text-sm font-bold h-12 flex items-center justify-center mb-4 rounded-lg p-2">
+            M A V E R I C K S R E C E I V E
+        </div>
+
+        <!-- Play Calling Buttons -->
+        <div class="play-caller">
+            <h3 class="text-sm font-bold mb-3 text-center text-green-300">C A L L P L A Y</h3>
+            <div id="play-buttons" class="grid grid-cols-2 gap-4">
+                <button onclick="callPlay('run')" class="play-button bg-yellow-500 hover:bg-yellow-400 text-black py-3 rounded-md uppercase text-xs">
+                    R U N
+                </button>
+                <button onclick="callPlay('shortPass')" class="play-button bg-green-500 hover:bg-green-400 text-black py-3 rounded-md uppercase text-xs">
+                    SHORT PASS
+                </button>
+                <button onclick="callPlay('longPass')" class="play-button bg-red-500 hover:bg-red-400 text-black py-3 rounded-md uppercase text-xs">
+                    LONG PASS
+                </button>
+                <button onclick="callPlay('punt')" class="play-button bg-blue-500 hover:bg-blue-400 text-black py-3 rounded-md uppercase text-xs">
+                    P U N T
+                </button>
+            </div>
+        </div>
+
+        <!-- Game Control Button (for game over) -->
+        <div id="game-control" class="mt-6 hidden">
+            <button onclick="resetGame()" class="w-full play-button bg-purple-600 hover:bg-purple-500 text-white py-3 rounded-md uppercase text-xs">
+                S T A R T N E W G A M E
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Global Game State
+        let scoreHome = 0;
+        let scoreAway = 0;
+        let down = 1; // 1st, 2nd, 3rd, 4th
+        let toGo = 10; // Yards to gain for first down
+        let yardLine = 20; // 0 = Home Endzone, 100 = Away Endzone (Opponent's)
+        let totalPlays = 0;
+        let isGameOver = false;
+
+        // DOM Elements
+        const $scoreHome = document.getElementById('score-home');
+        const $scoreAway = document.getElementById('score-away');
+        const $down = document.getElementById('current-down');
+        const $toGo = document.getElementById('current-to-go');
+        const $fieldPositionText = document.getElementById('field-position-text');
+        const $ballMarker = document.getElementById('ball-marker');
+        const $losMarker = document.getElementById('los-marker');
+        const $gameMessage = document.getElementById('game-message');
+        const $playButtons = document.getElementById('play-buttons');
+        const $gameControl = document.getElementById('game-control');
+        const $playersHuddle = document.getElementById('players-huddle');
+
+        // Play outcome distribution (minGain, maxGain, expectedGain, fumbleChance, interceptChance)
+        const PLAY_OUTCOMES = {
+            run: { min: -5, max: 15, bias: 4, stdDev: 4, fumble: 0.05, interception: 0 },
+            shortPass: { min: -3, max: 12, bias: 6, stdDev: 3, fumble: 0.02, interception: 0.08 },
+            longPass: { min: -10, max: 50, bias: 10, stdDev: 10, fumble: 0.01, interception: 0.20 },
+            punt: { min: 35, max: 55, bias: 45, stdDev: 5, fumble: 0, interception: 0 } // Punt is handled differently
+        };
+
+        // Utility function to generate a normally distributed random number (approximated)
+        function getNormalRandom(mean, stdDev) {
+            let u = 0, v = 0;
+            while(u === 0) u = Math.random(); 
+            while(v === 0) v = Math.random();
+            let num = Math.sqrt( -2.0 * Math.log( u ) ) * Math.cos( 2.0 * Math.PI * v );
+            num = num * stdDev + mean; 
+            return Math.round(num);
+        }
+
+        // --- VISUALIZATION FUNCTIONS ---
+
+        // Create player divs (8 small squares)
+        function createPlayers() {
+            $playersHuddle.innerHTML = '';
+            // Create 8 players (Offense and imaginary Defense)
+            for (let i = 0; i < 8; i++) {
+                const playerDiv = document.createElement('div');
+                playerDiv.className = 'player animate-play';
+                playerDiv.id = `player-${i}`;
+                
+                let offset = 0;
+                if (i === 0) { // Main Player (QB/Ball Carrier)
+                    playerDiv.classList.add('main-player');
+                    offset = -12; // Start slightly further back
+                } else if (i < 4) { // Other Offense (white squares)
+                    offset = -8 - (i * 2); // Linemen/Blockers
+                } else { // Imaginary Defense (magenta squares)
+                    playerDiv.style.backgroundColor = '#FF00FF';
+                    offset = 10 + ((i - 4) * 2);
+                }
+                playerDiv.setAttribute('data-offset', offset); 
+                $playersHuddle.appendChild(playerDiv);
+            }
+        }
+
+        function positionPlayers() {
+            const losPercentage = (yardLine / 100) * 100;
+            const players = $playersHuddle.querySelectorAll('.player');
+            
+            players.forEach(player => {
+                const offset = parseInt(player.getAttribute('data-offset'));
+                // Player position is based on the ball position (LoS) plus a small fixed offset
+                player.style.left = `calc(${losPercentage}% + ${offset}px)`;
+            });
+        }
+
+        function animatePlayMovement(gain) {
+            const ballPercentage = (yardLine / 100) * 100;
+            const finalBallLeft = `${ballPercentage}%`;
+
+            // 1. Animate the Ball (The fastest movement)
+            $ballMarker.style.transition = 'left 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+            $ballMarker.style.left = finalBallLeft;
+
+            // 2. Animate the Players (Slightly slower, more chaotic)
+            const players = $playersHuddle.querySelectorAll('.player');
+            players.forEach(player => {
+                const offset = parseInt(player.getAttribute('data-offset'));
+                let playerEndPos;
+                
+                if (player.classList.contains('main-player')) {
+                    // Main Player (Ball Carrier) moves exactly to the ball's final position
+                    playerEndPos = finalBallLeft;
+                } else if (offset < 0) { 
+                    // Other Offense players block forward slightly past the ball
+                    playerEndPos = `calc(${finalBallLeft} + ${offset}px + ${gain > 0 ? 10 : -10}px)`;
+                } else { 
+                    // Defense players converge on the final ball position
+                    playerEndPos = `calc(${finalBallLeft} + ${offset}px)`;
+                }
+
+                player.style.transition = 'left 1s ease-out';
+                player.style.left = playerEndPos;
+            });
+        }
+        
+        // Helper function for cleanup
+        function resetAnimationsAndButtons() {
+            // Reset player and ball transitions for next play
+            $ballMarker.style.transition = 'none';
+            $playersHuddle.querySelectorAll('.player').forEach(p => p.style.transition = 'none');
+
+            // Re-enable buttons if game is not over
+            if (!isGameOver) {
+                $playButtons.classList.remove('pointer-events-none', 'opacity-50');
+            }
+        }
+
+
+        // --- GAME LOGIC ---
+
+        // Simulates the opponent's drive outcome
+        function simulateOpponentResponse() {
+            let opponentMessage = '';
+            
+            // Determine starting field position for the opponent
+            let opponentStartYard = 100 - yardLine; 
+
+            // 1. The Play: Randomly decide the opponent's drive outcome
+            let randomChance = Math.random();
+
+            if (randomChance < 0.35) { // 35% chance of a TD
+                scoreAway += 7;
+                yardLine = 20; // Mavericks get the ball at the 20 after kickoff
+                opponentMessage = `AZTECS TOUCHDOWN! They score 7 points. Mavericks get the ball back.`;
+            } 
+            else if (randomChance < 0.65) { // 30% chance of a Field Goal (3 points)
+                scoreAway += 3;
+                yardLine = 20; // Mavericks get the ball at the 20 after kickoff
+                opponentMessage = `AZTECS FIELD GOAL IS GOOD! They score 3 points. Mavericks get the ball back.`;
+            }
+            else { // 35% chance of opponent turning over the ball (punt/downs)
+                const puntYards = getNormalRandom(40, 5); // Simulate a punt/turnover on downs
+                let fieldPosAfterTurnover = opponentStartYard - puntYards;
+                
+                // Cap the turn over location at the 1-yard line (100-yard line for Mavericks)
+                fieldPosAfterTurnover = Math.max(1, fieldPosAfterTurnover);
+                
+                // Convert back to Mavericks' perspective
+                yardLine = 100 - fieldPosAfterTurnover; 
+                
+                // Ensure yardLine is between 1 and 99
+                yardLine = Math.max(1, Math.min(99, yardLine));
+                
+                opponentMessage = `AZTECS drive stalls. Mavericks take over at the ${yardLine}.`;
+            }
+
+            // Reset down/distance for Mavericks
+            down = 1;
+            toGo = 10;
+            
+            return opponentMessage;
+        }
+
+        // Simulates a single play for the Mavericks
+        function simulatePlay(playType) {
+            totalPlays++;
+            const outcome = PLAY_OUTCOMES[playType];
+            let initialYardLine = yardLine;
+            let gain = 0;
+            let message = '';
+            let turnover = false;
+            let isScore = false;
+
+            if (playType === 'punt') {
+                // Punt Logic
+                const kickDistance = getNormalRandom(outcome.bias, outcome.stdDev);
+                const currentFieldPos = 100 - yardLine; 
+                let newYardLine = currentFieldPos + kickDistance;
+
+                if (newYardLine >= 100) {
+                    newYardLine = 80; 
+                    message = `Punt is a touchback! Aztecs take over at their 20.`;
+                } else {
+                    const returnYards = Math.min(10, Math.max(0, getNormalRandom(3, 3)));
+                    newYardLine -= returnYards;
+                    newYardLine = Math.max(newYardLine, 1); 
+                    message = `Punt for ${kickDistance} yds. Aztecs return for ${returnYards} yds.`;
+                }
+
+                yardLine = 100 - newYardLine; 
+                down = 1;
+                toGo = 10;
+                turnover = true; 
+                
+                // For visualization, treat punt as a large "gain" to flip the ball
+                gain = yardLine - initialYardLine;
+
+            } else {
+                // Offensive Play Logic 
+                
+                // 1. Check for Turnover (Fumble/Interception)
+                if (Math.random() < outcome.fumble) {
+                    message = `FUMBLE! Aztecs recover at the ${100 - yardLine} yd line!`;
+                    turnover = true;
+                } else if (Math.random() < outcome.interception) {
+                    message = `INTERCEPTION! Aztecs take over!`;
+                    turnover = true;
+                }
+
+                if (turnover) {
+                    gain = 0; // No yardage change before turnover
+
+                } else {
+                    
+                    // --- GOAL LINE BOOST IMPLEMENTATION ---
+                    let currentBias = outcome.bias;
+                    let currentStdDev = outcome.stdDev;
+                    
+                    // If inside the 10-yard line (yardLine >= 90), boost run and short pass bias
+                    if (yardLine >= 90 && (playType === 'run' || playType === 'shortPass')) {
+                        // Increase bias to strongly favor getting 10+ yards
+                        currentBias = Math.min(15, currentBias + 8); 
+                        // Decrease standard deviation to make the result more consistent
+                        currentStdDev = 2; 
+                    }
+                    // --- END GOAL LINE BOOST ---
+
+                    // Successful Play: Calculate gain 
+                    gain = Math.min(
+                        100 - yardLine, // Cap gain at the distance remaining to the endzone
+                        Math.max(outcome.min, getNormalRandom(currentBias, currentStdDev))
+                    );
+
+                    yardLine += gain;
+                    toGo -= gain;
+                    down++;
+
+                    if (yardLine >= 100) {
+                        message = `T O U C H D O W N ! MAVERICKS SCORE!`;
+                        scoreHome += 6;
+                        isScore = true;
+                        if (Math.random() < 0.95) { 
+                            scoreHome += 1;
+                            message += ` XP IS GOOD!`;
+                        } else {
+                            message += ` XP MISSED!`;
+                        }
+                        // After TD, set up for opponent's possession
+                        yardLine = 20; // Ball location is reset for opponent's kickoff return
+                        down = 1;
+                        toGo = 10;
+                        turnover = true; // Treat score as a turnover for possession purposes
+
+                    } else if (toGo <= 0) {
+                        // First Down
+                        message = `${playType === 'run' ? 'RUN' : 'PASS'} for ${gain} yds. F I R S T D O W N!`;
+                        down = 1;
+                        toGo = 10;
+
+                    } else if (down > 4) {
+                        // Turnover on Downs
+                        message = `4th down FAILED. TURNOVER ON DOWNS!`;
+                        down = 1;
+                        toGo = 10;
+                        turnover = true;
+
+                    } else {
+                        // Normal play
+                        if (gain < 0) {
+                             message = `SACKED for a loss of ${-gain} yds.`;
+                        } else if (gain === 0) {
+                             message = `NO GAIN.`;
+                        } else {
+                             message = `${playType === 'run' ? 'RUN' : 'PASS'} for ${gain} yds.`;
+                        }
+                    }
+                }
+            }
+
+            // Return message, yardage gain for animation, and status flags
+            return { message, gain: yardLine - initialYardLine, turnover, isScore };
+        }
+
+        // Main game loop function
+        function callPlay(playType) {
+            if (isGameOver) return;
+
+            // Disable buttons
+            $playButtons.classList.add('pointer-events-none', 'opacity-50');
+
+            // --- Mavericks Play Logic ---
+            const result = simulatePlay(playType);
+            const gainForAnim = result.gain;
+            let mavericksMessage = result.message;
+
+            // 1. Start Animation based on the result
+            animatePlayMovement(gainForAnim);
+
+            // 2. Check for End Game
+            if (totalPlays >= 12) { 
+                endGame();
+            }
+
+            // --- Timing and Sequence Control ---
+            
+            // Show Mavericks' play result first
+            setTimeout(() => {
+                updateUI(mavericksMessage);
+                
+                // If there was a turnover or a score, simulate the opponent's possession
+                if (result.turnover || result.isScore) {
+                    
+                    // Wait a moment for the user to read the turnover/score message
+                    setTimeout(() => {
+                        const opponentMessage = simulateOpponentResponse();
+                        
+                        // Update UI with opponent's action and new field position
+                        updateUI(opponentMessage);
+
+                        // Reset transitions and re-enable buttons
+                        resetAnimationsAndButtons();
+
+                    }, 2000); // Wait 2 seconds before showing opponent response
+
+                } else {
+                    // No turnover, Mavericks continue the drive
+                    resetAnimationsAndButtons();
+                }
+            }, 1000); // 1 second delay for animation to complete
+        }
+
+        function updateUI(message) {
+            // 1. Update Scoreboard
+            $scoreHome.textContent = scoreHome;
+            $scoreAway.textContent = scoreAway;
+
+            // 2. Update Down and Distance
+            const downText = down === 1 ? '1ST' : down === 2 ? '2ND' : down === 3 ? '3RD' : '4TH';
+            $down.textContent = downText;
+            $toGo.textContent = toGo;
+
+            // 3. Update Field Position Text
+            let yardLineDisplay = yardLine;
+            let fieldSide = 'OWN';
+            if (yardLine > 50) {
+                yardLineDisplay = 100 - yardLine;
+                fieldSide = 'OPPONENT\'S';
+            } else if (yardLine === 50) {
+                fieldSide = 'MIDFIELD';
+                yardLineDisplay = 50;
+            } else if (yardLine === 100) {
+                fieldSide = 'GOAL LINE';
+                yardLineDisplay = 0;
+            }
+
+            const yardText = yardLineDisplay === 50 ? '50 YARD LINE' : `${fieldSide} ${yardLineDisplay}`;
+            $fieldPositionText.textContent = `BALL ON THE ${yardText}`;
+
+            // 4. Update Field Markers (Ball and LoS)
+            const ballPercentage = (yardLine / 100) * 100;
+            const losPercentage = ((yardLine - (10 - toGo)) / 100) * 100;
+
+            $ballMarker.style.left = `${ballPercentage}%`;
+            $losMarker.style.left = `${losPercentage}%`;
+            positionPlayers(); // Reposition players to the new LoS
+
+            // 5. Update Game Message
+            $gameMessage.textContent = message;
+
+            // 6. Check for Game Over
+            if (isGameOver) {
+                $gameMessage.textContent = scoreHome > scoreAway
+                    ? `G A M E O V E R ! MAVERICKS W I N ${scoreHome}-${scoreAway}!`
+                    : scoreAway > scoreHome
+                    ? `G A M E O V E R ! AZTECS W I N ${scoreAway}-${scoreHome}.`
+                    : `G A M E O V E R ! T I E G A M E ${scoreHome}-${scoreAway}.`;
+                $playButtons.classList.add('hidden');
+                $gameControl.classList.remove('hidden');
+            }
+        }
+
+        function endGame() {
+            isGameOver = true;
+            $playButtons.classList.add('pointer-events-none', 'opacity-50');
+        }
+
+        function resetGame() {
+            scoreHome = 0;
+            scoreAway = 0;
+            down = 1;
+            toGo = 10;
+            yardLine = 20; 
+            totalPlays = 0;
+            isGameOver = false;
+
+            $gameControl.classList.add('hidden');
+            $playButtons.classList.remove('hidden', 'pointer-events-none', 'opacity-50');
+
+            createPlayers(); // Re-create players on reset
+            updateUI("M A V E R I C K S R E C E I V E");
+        }
+
+        // Initialize the game when the window loads
+        window.onload = resetGame;
+
+    </script>
+</body>
+</html>
